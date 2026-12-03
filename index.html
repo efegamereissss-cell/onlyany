@@ -14,6 +14,7 @@
 <link rel="canonical" href="https://0nlyany.vercel.app/">
 <link rel="icon" href="assets/pp.jpg">
 <link rel="preload" as="image" href="assets/ikilik.jpg">
+<link rel="preload" as="audio" href="assets/voice.mp3" type="audio/mpeg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -97,10 +98,12 @@ img,video{pointer-events:none;-webkit-user-drag:none;user-drag:none}
   100%{filter:grayscale(1) brightness(2.4) contrast(1.1) blur(14px);transform:scale(1.34)}}
 #gate.exit .gate-in,#gate.exit .gate-foot,#gate.exit .scan,#gate.exit .lines,#gate.exit .noise{animation:fadeUp .9s ease forwards}
 @keyframes fadeUp{to{opacity:0;transform:translateY(-24px)}}
-#gate .tapnote{position:absolute;left:0;right:0;bottom:calc(64px + env(safe-area-inset-bottom,0px));z-index:8;
-  text-align:center;font:600 11.5px Manrope,sans-serif;color:rgba(255,255,255,.4);letter-spacing:.1em;
-  opacity:0;transition:opacity .5s;pointer-events:none}
-#gate .tapnote.show{opacity:1}
+#gate .tapnote{position:absolute;left:50%;bottom:calc(62px + env(safe-area-inset-bottom,0px));z-index:12;
+  transform:translateX(-50%) translateY(10px);border:1px solid rgba(255,255,255,.5);border-radius:999px;
+  padding:12px 22px;background:rgba(255,255,255,.1);backdrop-filter:blur(10px);color:#fff;cursor:pointer;
+  font:700 13.5px Manrope,sans-serif;letter-spacing:.04em;opacity:0;pointer-events:none;transition:.4s;
+  animation:pulseRing 2s ease-in-out infinite}
+#gate .tapnote.show{opacity:1;pointer-events:auto;transform:translateX(-50%) translateY(0)}
 #gate .wipe{position:absolute;inset:0;z-index:9;background:#04060b;transform:translateY(100%)}
 #gate.exit .wipe{animation:wipeUp 1.15s cubic-bezier(.7,0,.25,1) .55s forwards}
 @keyframes wipeUp{0%{transform:translateY(100%)}100%{transform:translateY(0)}}
@@ -322,7 +325,7 @@ html.no-scroll,body.no-scroll{overflow:hidden;height:100%}
   <div class="gate-foot">
     <span>ERR// SİNYAL PARAZİTLİ</span><span>·</span><span>CH 0NLY</span><span>·</span><span>SEC 03</span>
   </div>
-  <div class="tapnote" id="tapNote">sesi başlatmak için ekrana dokun</div>
+  <button class="tapnote" id="tapNote" type="button">🔊 sesi başlatmak için dokun</button>
   <div class="wipe" aria-hidden="true"></div>
 </div>
 
@@ -481,6 +484,7 @@ html.no-scroll,body.no-scroll{overflow:hidden;height:100%}
 </footer>
 
 <div id="toast"></div>
+<audio id="voicePre" src="assets/voice.mp3" preload="auto" playsinline style="display:none"></audio>
 
 <script>
 /* =========================================================
@@ -580,26 +584,55 @@ window.addEventListener('scroll',function(){
 var VOICE='assets/voice.mp3', MUSIC='assets/music.mp3';
 var gate=$('#gate'),entered=false,voiceEl=null,musicEl=null,musicOn=false;
 
-/* sesin gerçek süresi (metadata) */
-var VOICE_DUR=3.4;
-try{
-  var probe=new Audio();probe.preload='metadata';probe.src=VOICE;
-  probe.addEventListener('loadedmetadata',function(){ if(isFinite(probe.duration)&&probe.duration>0.5) VOICE_DUR=probe.duration });
-}catch(e){}
+/* sesin gerçek süresi: hem metadata hem tam yükleme ile öğren */
+var VOICE_DUR=7.0;
+(function(){
+  try{
+    var probe=new Audio();probe.preload='auto';probe.src=VOICE;
+    var set=function(){ if(isFinite(probe.duration)&&probe.duration>0.5) VOICE_DUR=probe.duration };
+    probe.addEventListener('loadedmetadata',set);
+    probe.addEventListener('durationchange',set);
+  }catch(e){}
+})();
+
+/* TEK ses elemanı: sayfa açılır açılmaz hazırlanır ve çalınır */
+function ensureVoice(){
+  if(voiceEl) return voiceEl;
+  try{
+    voiceEl=new Audio();
+    voiceEl.preload='auto';
+    voiceEl.src=VOICE;
+    voiceEl.volume=1;
+    voiceEl.setAttribute('playsinline','');
+    voiceEl.addEventListener('ended',onVoiceEnded,{once:true});
+    voiceEl.addEventListener('error',function(){ onVoiceEnded(true) },{once:true});
+  }catch(e){}
+  return voiceEl;
+}
 
 function startVoice(){
+  var a=ensureVoice();if(!a)return;
   try{
-    voiceEl=new Audio(VOICE);
-    voiceEl.volume=1;
-    voiceEl.play().catch(function(){ /* ses engellenirse animasyon yine çalışır */ });
-  }catch(e){}
+    a.currentTime=0;
+    var p=a.play();
+    if(p&&p.catch) p.catch(function(){ showTapNote() });
+  }catch(e){ showTapNote() }
+}
+
+function showTapNote(){
+  if(entered)return;
+  var tn=$('#tapNote');if(tn)tn.classList.add('show');
+  var gh=$('#gateHint');if(gh)gh.textContent='>> sesi başlatmak için ekrana dokun';
+}
+function hideTapNote(){
+  var tn=$('#tapNote');if(tn)tn.classList.remove('show');
+  var gh=$('#gateHint');if(gh)gh.textContent='>> seslendirme çalıyor… bitince otomatik geçilecek';
 }
 
 /* söz bitince: animasyon + siteye yönlendirme */
 function finishIntro(){
   if(entered)return;entered=true;
   gate.classList.add('exit');
-  /* müziği ses bitince başlat */
   startMusic();
   setTimeout(function(){
     gate.classList.add('gone');
@@ -609,45 +642,70 @@ function finishIntro(){
     if(window.__startHeroVideo) setTimeout(window.__startHeroVideo,300);
   },1150);
 }
-
-/* GİRİŞ: buton yok — seslendirme kendiliğinden çalar, bitince otomatik geçilir */
-var introRunning=false;
-function beginIntro(){
-  if(entered||introRunning)return;introRunning=true;
-  $('#gateHint').textContent='>> seslendirme çalıyor… bitince otomatik geçilecek';
-  startVoice();
-  var ended=false;
-  function go(){ if(ended)return;ended=true;finishIntro() }
-  var guard=setTimeout(go, Math.min(VOICE_DUR*1000+2600, 13000));   // güvenlik
-  if(voiceEl){
-    voiceEl.addEventListener('ended',function(){ clearTimeout(guard); setTimeout(go,120) },{once:true});
-    voiceEl.addEventListener('error',function(){ clearTimeout(guard); setTimeout(go,VOICE_DUR*1000) },{once:true});
-  }
-  /* tarayıcı sesi engellerse: ses süresi kadar bekle, sonra geç */
-  setTimeout(function(){
-    if(entered)return;
-    if(!voiceEl || voiceEl.paused || voiceEl.currentTime===0){
-      $('#gateHint').textContent='>> ses otomatik başlamadı';
-      var tn=$('#tapNote');if(tn)tn.classList.add('show');
-    }
-  },900);
+var goGuard=null;
+function onVoiceEnded(){
+  clearTimeout(goGuard);
+  setTimeout(finishIntro,120);
 }
-/* ilk etkileşimde (tarayıcı politikası) ya da hemen başlat */
-window.addEventListener('load',function(){ setTimeout(beginIntro,220) });
-['click','touchstart','keydown','pointerdown'].forEach(function(ev){
+
+/* ---------- OTOMATİK BAŞLATMA ---------- */
+var introStarted=false;
+function beginIntro(){
+  if(entered||introStarted)return;introStarted=true;
+  hideTapNote();
+  startVoice();
+  /* güvenlik: ses olayları gelmezse (dosya hatası vb.) ses süresi + 2.5sn sonra geç */
+  clearTimeout(goGuard);
+  goGuard=setTimeout(function(){ if(!entered) finishIntro() }, Math.min(VOICE_DUR*1000+2500,14000));
+}
+
+/* 1) Sayfa yüklenir yüklenmez dene (bazı tarayıcılar izin verir) */
+ensureVoice();
+beginIntro();
+
+/* 2) DOM hazır olunca tekrar dene */
+document.addEventListener('DOMContentLoaded',beginIntro);
+/* 3) load olunca tekrar dene */
+window.addEventListener('load',beginIntro);
+/* 4) Kullanıcı etkileşimi: sesi burada başlat (tarayıcı politikası) */
+['pointerdown','mousedown','touchstart','keydown','click','scroll','wheel','mousemove'].forEach(function(ev){
   document.addEventListener(ev,function(){
     if(entered)return;
     if(!voiceEl||voiceEl.paused){
       try{
-        if(voiceEl){
-          voiceEl.play().then(function(){
-            var tn=$('#tapNote');if(tn)tn.classList.remove('show');
-            $('#gateHint').textContent='>> seslendirme çalıyor… bitince otomatik geçilecek';
-          }).catch(function(){});
-        }else{ beginIntro() }
+        var a=ensureVoice();
+        if(a.paused){
+          a.play().then(hideTapNote).catch(function(){});
+        }
+        if(!introStarted) beginIntro();
       }catch(e){}
     }
-  },{passive:true});
+  },{passive:true,capture:true});
+});
+/* 5) Ses gerçekten çalmıyorsa uyarı göster */
+setTimeout(function(){ if(!entered&&(!voiceEl||voiceEl.paused||voiceEl.currentTime===0)) showTapNote() },500);
+
+/* 6) Giriş ekranına herhangi bir dokunuş: sesi başlat (tek dokunuş yeter) */
+gate.addEventListener('pointerdown',function(e){
+  if(entered)return;
+  if(!voiceEl||voiceEl.paused){
+    e.preventDefault();
+    try{
+      var a=ensureVoice();
+      a.currentTime=0;
+      a.play().then(function(){ hideTapNote(); if(!introStarted) beginIntro() }).catch(function(){ showTapNote() });
+    }catch(err){ showTapNote() }
+  }
+},{passive:false});
+gate.addEventListener('click',function(e){
+  if(entered)return;
+  if(!voiceEl||voiceEl.paused){
+    e.preventDefault();
+    try{
+      var a=ensureVoice();a.currentTime=0;
+      a.play().then(function(){ hideTapNote(); if(!introStarted) beginIntro() }).catch(function(){ showTapNote() });
+    }catch(err){ showTapNote() }
+  }
 });
 
 /* ---------- site içi müzik (aç/kapat) ---------- */

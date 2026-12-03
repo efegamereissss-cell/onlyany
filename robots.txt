@@ -1,0 +1,9 @@
+User-Agent: *
+Allow: /
+
+# Kaynak kodu ve yardımcı dosyalar arama motorlarına kapalı
+Disallow: /README.md
+Disallow: /old-0nlyany.html
+Disallow: /assets/voice.mp3
+Disallow: /assets/music.mp3
+Sitemap: https://0nlyany.vercel.app/sitemap.xml

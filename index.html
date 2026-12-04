@@ -131,7 +131,8 @@ header{position:fixed;z-index:30;top:0;left:0;right:0;display:flex;align-items:c
   padding:calc(13px + env(safe-area-inset-top,0px)) clamp(15px,4vw,40px) 13px;
   background:linear-gradient(rgba(4,6,11,.92),rgba(4,6,11,0));backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
   transform:translateY(-110%);transition:transform .9s cubic-bezier(.2,.8,.2,1)}
-header.in{transform:none}
+header{pointer-events:none}
+header.in{pointer-events:auto}
 .hb{display:flex;align-items:center;gap:10px;text-decoration:none;color:#fff;font:800 17px Syne,sans-serif}
 .hb .dot{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 10px var(--ok);animation:blink 2s infinite}
 @keyframes blink{50%{opacity:.35}}
@@ -370,7 +371,7 @@ html.no-scroll,body.no-scroll{overflow:hidden;height:100%}
       <div class="shead reveal">
         <p class="num">01 — vitrin</p>
         <h2>Projelerim</h2>
-        <p class="desc">Her proje kendi kartında; karta tıklayınca bağlantısı açılır. Yeni proje için <code>index.html</code> içindeki <code>PROJELER</code> listesine bir satır eklemen yeterli.</p>
+        <p class="desc">Her proje kendi kartında; karta tıklayınca bağlantısı açılır.</p>
       </div>
       <div class="grid" id="projects"></div>
     </div>
@@ -484,7 +485,10 @@ html.no-scroll,body.no-scroll{overflow:hidden;height:100%}
 </footer>
 
 <div id="toast"></div>
-<audio id="voicePre" src="assets/voice.mp3" preload="auto" playsinline style="display:none"></audio>
+<audio id="musicEl" src="assets/music.mp3" loop preload="auto" aria-hidden="true"
+  style="position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;left:-9999px;top:0"></audio>
+<audio id="voicePre" src="assets/voice.mp3" preload="auto" playsinline aria-hidden="true"
+  style="position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;left:-9999px;top:0"></audio>
 
 <script>
 /* =========================================================
@@ -578,138 +582,8 @@ window.addEventListener('scroll',function(){
   },2600);
 })();
 
-/* =========================================================
-   ZORUNLU GİRİŞ: ses çalar → bitince animasyon → site
-   ========================================================= */
-var VOICE='assets/voice.mp3', MUSIC='assets/music.mp3';
-var gate=$('#gate'),entered=false,voiceEl=null,musicEl=null,musicOn=false;
-
-/* sesin gerçek süresi: hem metadata hem tam yükleme ile öğren */
-var VOICE_DUR=7.0;
-(function(){
-  try{
-    var probe=new Audio();probe.preload='auto';probe.src=VOICE;
-    var set=function(){ if(isFinite(probe.duration)&&probe.duration>0.5) VOICE_DUR=probe.duration };
-    probe.addEventListener('loadedmetadata',set);
-    probe.addEventListener('durationchange',set);
-  }catch(e){}
-})();
-
-/* TEK ses elemanı: sayfa açılır açılmaz hazırlanır ve çalınır */
-function ensureVoice(){
-  if(voiceEl) return voiceEl;
-  try{
-    voiceEl=new Audio();
-    voiceEl.preload='auto';
-    voiceEl.src=VOICE;
-    voiceEl.volume=1;
-    voiceEl.setAttribute('playsinline','');
-    voiceEl.addEventListener('ended',onVoiceEnded,{once:true});
-    voiceEl.addEventListener('error',function(){ onVoiceEnded(true) },{once:true});
-  }catch(e){}
-  return voiceEl;
-}
-
-function startVoice(){
-  var a=ensureVoice();if(!a)return;
-  try{
-    a.currentTime=0;
-    var p=a.play();
-    if(p&&p.catch) p.catch(function(){ showTapNote() });
-  }catch(e){ showTapNote() }
-}
-
-function showTapNote(){
-  if(entered)return;
-  var tn=$('#tapNote');if(tn)tn.classList.add('show');
-  var gh=$('#gateHint');if(gh)gh.textContent='>> sesi başlatmak için ekrana dokun';
-}
-function hideTapNote(){
-  var tn=$('#tapNote');if(tn)tn.classList.remove('show');
-  var gh=$('#gateHint');if(gh)gh.textContent='>> seslendirme çalıyor… bitince otomatik geçilecek';
-}
-
-/* söz bitince: animasyon + siteye yönlendirme */
-function finishIntro(){
-  if(entered)return;entered=true;
-  gate.classList.add('exit');
-  startMusic();
-  setTimeout(function(){
-    gate.classList.add('gone');
-    $('#hdr').classList.add('in');
-    try{document.documentElement.classList.remove('no-scroll');document.body.classList.remove('no-scroll');window.scrollTo(0,0)}catch(e){}
-    setTimeout(function(){gate.style.display='none'},1400);
-    if(window.__startHeroVideo) setTimeout(window.__startHeroVideo,300);
-  },1150);
-}
-var goGuard=null;
-function onVoiceEnded(){
-  clearTimeout(goGuard);
-  setTimeout(finishIntro,120);
-}
-
-/* ---------- OTOMATİK BAŞLATMA ---------- */
-var introStarted=false;
-function beginIntro(){
-  if(entered||introStarted)return;introStarted=true;
-  hideTapNote();
-  startVoice();
-  /* güvenlik: ses olayları gelmezse (dosya hatası vb.) ses süresi + 2.5sn sonra geç */
-  clearTimeout(goGuard);
-  goGuard=setTimeout(function(){ if(!entered) finishIntro() }, Math.min(VOICE_DUR*1000+2500,14000));
-}
-
-/* 1) Sayfa yüklenir yüklenmez dene (bazı tarayıcılar izin verir) */
-ensureVoice();
-beginIntro();
-
-/* 2) DOM hazır olunca tekrar dene */
-document.addEventListener('DOMContentLoaded',beginIntro);
-/* 3) load olunca tekrar dene */
-window.addEventListener('load',beginIntro);
-/* 4) Kullanıcı etkileşimi: sesi burada başlat (tarayıcı politikası) */
-['pointerdown','mousedown','touchstart','keydown','click','scroll','wheel','mousemove'].forEach(function(ev){
-  document.addEventListener(ev,function(){
-    if(entered)return;
-    if(!voiceEl||voiceEl.paused){
-      try{
-        var a=ensureVoice();
-        if(a.paused){
-          a.play().then(hideTapNote).catch(function(){});
-        }
-        if(!introStarted) beginIntro();
-      }catch(e){}
-    }
-  },{passive:true,capture:true});
-});
-/* 5) Ses gerçekten çalmıyorsa uyarı göster */
-setTimeout(function(){ if(!entered&&(!voiceEl||voiceEl.paused||voiceEl.currentTime===0)) showTapNote() },500);
-
-/* 6) Giriş ekranına herhangi bir dokunuş: sesi başlat (tek dokunuş yeter) */
-gate.addEventListener('pointerdown',function(e){
-  if(entered)return;
-  if(!voiceEl||voiceEl.paused){
-    e.preventDefault();
-    try{
-      var a=ensureVoice();
-      a.currentTime=0;
-      a.play().then(function(){ hideTapNote(); if(!introStarted) beginIntro() }).catch(function(){ showTapNote() });
-    }catch(err){ showTapNote() }
-  }
-},{passive:false});
-gate.addEventListener('click',function(e){
-  if(entered)return;
-  if(!voiceEl||voiceEl.paused){
-    e.preventDefault();
-    try{
-      var a=ensureVoice();a.currentTime=0;
-      a.play().then(function(){ hideTapNote(); if(!introStarted) beginIntro() }).catch(function(){ showTapNote() });
-    }catch(err){ showTapNote() }
-  }
-});
-
 /* ---------- site içi müzik (aç/kapat) ---------- */
-function startMusic(){
+window.__startMusic=function(){
   if(musicOn)return;
   if(!musicEl){ try{musicEl=new Audio(MUSIC);musicEl.loop=true;musicEl.volume=.34;musicEl.preload='auto'}catch(e){return} }
   try{
@@ -718,7 +592,7 @@ function startMusic(){
     if(p&&p.then){ p.then(function(){setMusicUI(true)}).catch(function(){setMusicUI(false)}) }
     else{ setMusicUI(!musicEl.paused) }
   }catch(e){ setMusicUI(false) }
-}
+};
 function setMusicUI(on){
   musicOn=on;
   var b=$('#mBtn');b.classList.toggle('playing',on);
@@ -742,14 +616,23 @@ if(musicEl){
 
 /* "Tanıtımı dinle": sesi baştan çalar */
 $('#replay').addEventListener('click',function(){
-  try{ if(voiceEl){voiceEl.pause()} }catch(e){}
-  voiceEl=new Audio(VOICE);voiceEl.volume=1;
-  voiceEl.play().catch(function(){say('Ses çalınamadı')});
+  try{
+    var a=new Audio('assets/voice.mp3');a.volume=1;
+    a.play().catch(function(){say('Ses çalınamadı')});
+  }catch(e){}
 });
 
 /* giriş ekranı görünürken scroll kilitli + müzik elemanı hazır */
-document.documentElement.classList.add('no-scroll');document.body.classList.add('no-scroll');
-(function(){ try{musicEl=new Audio(MUSIC);musicEl.loop=true;musicEl.volume=.34;musicEl.preload='auto';musicEl.load()}catch(e){} })();
+try{document.documentElement.classList.add('no-scroll');document.body.classList.add('no-scroll')}catch(e){}
+(function(){
+  var el=document.getElementById('musicEl');
+  if(el){ musicEl=el; musicEl.loop=true; musicEl.volume=.34; }
+  else{ try{musicEl=new Audio(MUSIC);musicEl.loop=true;musicEl.volume=.34;musicEl.preload='auto'}catch(e){} }
+  if(musicEl){
+    musicEl.addEventListener('playing',function(){setMusicUI(true)});
+    musicEl.addEventListener('pause',function(){setMusicUI(false)});
+  }
+})();
 
 /* ---------- kaynak kodu gizleme (görsel) ---------- */
 document.addEventListener('contextmenu',function(e){e.preventDefault()});
@@ -780,5 +663,6 @@ document.addEventListener('dragstart',function(e){e.preventDefault()});
   addEventListener('touchstart',tryPlay,{passive:true});
 })();
 </script>
+<script src="intro.js"></script>
 </body>
 </html>
